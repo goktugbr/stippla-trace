@@ -39,9 +39,10 @@ The installer is written to `src-tauri/target/release/bundle/nsis`. To work on t
 
 ```
 npm test
-npx vite                 # keep this running for the next two
+npx vite                 # keep this running for the next three
 node e2e/run.mjs
 node e2e/aids.mjs
+node e2e/small.mjs         # buttons stay on screen on small laptops
 ```
 
 The `e2e` scripts use Google Chrome. Set `CHROME` to its path if it is not at `/usr/bin/google-chrome`.

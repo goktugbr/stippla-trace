@@ -19,7 +19,7 @@ struct App {
 }
 #[derive(Serialize)]
 struct Startup { theme: Option<String>, language: Option<String>, file: Option<String>, recovery: bool, version: String, test: bool }
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone, Copy)]
 struct Place { x: i32, y: i32, w: u32, h: u32, max: bool }
 
 fn ext_ok(p: &Path, list: &[&str]) -> bool {
@@ -84,32 +84,62 @@ fn open_window(app: &AppHandle) -> tauri::Result<()> {
         .inner_size(1360.0, 860.0).min_inner_size(900.0, 600.0).center().enable_clipboard_access().data_directory(st.data.join("WebView"));
     if dark { b = b.background_color(tauri::window::Color(28, 28, 30, 255)); }
     let w = b.build()?;
-    // Deneme için konum: STIPPLA_WINDOW="x,y,genişlik,yükseklik" (kaydedilmez).
-    let place = std::env::var("STIPPLA_WINDOW").ok().and_then(|s| {
+    let screens: Vec<Screen> = w.available_monitors()?.iter().map(Screen::from).collect();
+    // Gölge çerçevesi: dış konum görünen köşeden bu kadar soldadır.
+    let edge = w.outer_size()?.width.saturating_sub(w.inner_size()?.width) as i32 / 2;
+    // Deneme için konum: STIPPLA_WINDOW="x,y,genişlik,yükseklik" (kaydedilmez, ekrana göre düzeltilmez).
+    let test = std::env::var("STIPPLA_WINDOW").ok().and_then(|s| {
         let n: Vec<i32> = s.split(',').filter_map(|v| v.trim().parse().ok()).collect();
         (n.len() == 4).then(|| Place { x: n[0], y: n[1], w: n[2] as u32, h: n[3] as u32, max: false })
-    }).or_else(|| serde_json::from_slice(&fs::read(st.data.join("window.json")).ok()?).ok());
-    // İlk açılış: en soldaki ekran (ana ekran boş kalsın); sonra kapandığı yer hatırlanır.
-    let place = place.or_else(|| {
-        let l = w.available_monitors().ok()?;
-        if l.len() < 2 { return None; }
-        let m = l.iter().min_by_key(|m| m.position().x)?;
-        let (o, s, k) = (m.position(), m.size(), m.scale_factor());
-        let fit = |want: f64, min: f64, room: u32| (want * k).min(room as f64).max(min * k) as u32;
-        let (pw, ph) = (fit(1360.0, 900.0, s.width.saturating_sub(80)), fit(860.0, 600.0, s.height.saturating_sub(140)));
-        Some(Place { x: o.x + (s.width as i32 - pw as i32) / 2, y: o.y + ((s.height as i32 - ph as i32) / 2 - 20).max(0), w: pw, h: ph, max: false })
+    });
+    let place = test.or_else(|| {
+        let saved = fs::read(st.data.join("window.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
+        saved.and_then(|p| keep(p, &screens, edge)).or_else(|| first(&screens, edge))
     });
     if let Some(p) = place {
-        let seen = w.available_monitors()?.iter().any(|m| {
-            let (o, s) = (m.position(), m.size());
-            p.x + (p.w as i32) / 2 >= o.x && p.x + (p.w as i32) / 2 < o.x + s.width as i32 && p.y >= o.y - 20 && p.y < o.y + s.height as i32 - 60
-        });
-        if seen {
-            w.set_position(tauri::PhysicalPosition::new(p.x, p.y))?;
-            *st.place.lock().unwrap() = Some(p);
+        if let Some(s) = screens.iter().find(|s| s.holds(&p)) {
+            let (mw, mh) = s.min();
+            w.set_min_size(Some(tauri::LogicalSize::new(mw, mh)))?;
         }
+        w.set_position(tauri::PhysicalPosition::new(p.x, p.y))?;
+        *st.place.lock().unwrap() = Some(p);
     }
     Ok(())
+}
+/// Bir ekranın görev çubuğu dışında kalan alanı (piksel) ve ölçeği.
+struct Screen { x: i32, y: i32, w: u32, h: u32, k: f64 }
+impl From<&tauri::Monitor> for Screen {
+    fn from(m: &tauri::Monitor) -> Self {
+        let a = m.work_area();
+        Screen { x: a.position.x, y: a.position.y, w: a.size.width, h: a.size.height, k: m.scale_factor() }
+    }
+}
+impl Screen {
+    /// En küçük pencere boyutu; ekran daha küçükse ekran kadar.
+    fn min(&self) -> (f64, f64) { ((self.w as f64 / self.k).min(900.0), (self.h as f64 / self.k).min(600.0)) }
+    fn holds(&self, p: &Place) -> bool {
+        let c = p.x + p.w as i32 / 2;
+        c >= self.x && c < self.x + self.w as i32 && p.y >= self.y - 20 && p.y < self.y + self.h as i32 - 60
+    }
+}
+/// İlk açılış: en soldaki ekranın ortası (ana ekran boş kalsın); sonra kapandığı yer hatırlanır.
+fn first(l: &[Screen], edge: i32) -> Option<Place> {
+    let s = l.iter().min_by_key(|s| s.x)?;
+    let gap = (40.0 * s.k) as u32;
+    let (w, h) = (((1360.0 * s.k) as u32).min(s.w.saturating_sub(gap)), ((860.0 * s.k) as u32).min(s.h.saturating_sub(gap)));
+    let (mw, mh) = s.min();
+    let (w, h) = (w.max((mw * s.k) as u32), h.max((mh * s.k) as u32));
+    Some(Place { x: s.x + (s.w - w) as i32 / 2 - edge, y: s.y + (s.h - h) as i32 / 2, w, h, max: false })
+}
+/// Kayıtlı yer: ekranı artık yoksa geçersiz; değilse boyutu ve yeri ekranın içine alınır (ölçek de değişmiş olabilir).
+fn keep(mut p: Place, l: &[Screen], edge: i32) -> Option<Place> {
+    let s = l.iter().find(|s| s.holds(&p))?;
+    let (mw, mh) = s.min();
+    p.w = p.w.max((mw * s.k) as u32).min(s.w);
+    p.h = p.h.max((mh * s.k) as u32).min(s.h);
+    p.x = (p.x + edge).clamp(s.x, s.x + (s.w - p.w) as i32) - edge;
+    p.y = p.y.clamp(s.y, s.y + (s.h - p.h) as i32);
+    Some(p)
 }
 /// Ekranlar farklı ölçekteyse Windows, boyut verildikten az sonra DPI değişimini işler ve boyutu bozar.
 /// Bu yüzden istenen boyut birkaç ölçüm boyunca yerinde kalana kadar yeniden verilir; pencere ancak ondan sonra görünür.
@@ -124,6 +154,14 @@ fn show_window(app: State<App>, w: tauri::WebviewWindow) -> Result<(), String> {
             if steady == 4 { break; }
             std::thread::sleep(std::time::Duration::from_millis(25));
         }
+        // Çerçevenin gerçek kalınlığı ancak pencere kendi ekranının ölçeğine geçince bilinir: yer onunla düzeltilir.
+        if !app.test {
+            let edge = w.outer_size().map_err(|e| e.to_string())?.width.saturating_sub(want.width) as i32 / 2;
+            let screens: Vec<Screen> = w.available_monitors().map_err(|e| e.to_string())?.iter().map(Screen::from).collect();
+            if let Some(q) = keep(*p, &screens, edge) {
+                if (q.x, q.y) != (p.x, p.y) { w.set_position(tauri::PhysicalPosition::new(q.x, q.y)).map_err(|e| e.to_string())?; }
+            }
+        }
         if p.max { w.maximize().map_err(|e| e.to_string())?; }
     }
     w.show().map_err(|e| e.to_string())
@@ -132,10 +170,11 @@ fn save_place(w: &tauri::Window) {
     let st = w.state::<App>();
     if st.test || w.is_minimized().unwrap_or(true) { return; }
     let scale = w.scale_factor().unwrap_or(1.0);
+    let (mw, mh) = w.current_monitor().ok().flatten().map_or((900.0, 600.0), |m| Screen::from(&m).min());
     let max = w.is_maximized().unwrap_or(false);
     let file = st.data.join("window.json");
     if let (Ok(p), Ok(s)) = (w.outer_position(), w.inner_size()) {
-        if (s.width as f64) < 890.0 * scale || (s.height as f64) < 590.0 * scale { return; } // bozuk boyutu saklama
+        if (s.width as f64) < (mw - 10.0) * scale || (s.height as f64) < (mh - 10.0) * scale { return; } // bozuk boyutu saklama
         let mut n = Place { x: p.x, y: p.y, w: s.width, h: s.height, max };
         if max {
             // Büyütülmüşken eski boyutu koru; ekran bilgisi için konum yeterli.
@@ -178,4 +217,50 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("Stippla Trace");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const PRIMARY: Screen = Screen { x: 0, y: 0, w: 2560, h: 1528, k: 1.5 };
+    fn inside(p: &Place, s: &Screen, edge: i32) {
+        assert!(p.x + edge >= s.x && p.x + edge + p.w as i32 <= s.x + s.w as i32, "x {} w {}", p.x, p.w);
+        assert!(p.y >= s.y && p.y + p.h as i32 <= s.y + s.h as i32, "y {} h {}", p.y, p.h);
+    }
+    #[test]
+    fn first_window_fits_every_screen() {
+        for (w, h, k) in [(1024, 768, 1.0), (1366, 768, 1.0), (1366, 768, 1.25), (1366, 768, 1.5), (1920, 1080, 1.0), (1920, 1080, 1.5), (1920, 1080, 2.0), (1280, 720, 1.5), (1080, 1920, 1.0)] {
+            let s = Screen { x: 0, y: 0, w, h: h - (48.0 * k) as u32, k };
+            let p = first(std::slice::from_ref(&s), (8.0 * k) as i32).unwrap();
+            inside(&p, &s, (8.0 * k) as i32);
+            assert!(p.w as f64 >= s.min().0 * k - 1.0 && p.h as f64 >= s.min().1 * k - 1.0);
+        }
+    }
+    #[test]
+    fn first_window_opens_on_the_left_screen() {
+        let left = Screen { x: -1080, y: 0, w: 1080, h: 1872, k: 1.0 };
+        let p = first(&[PRIMARY, Screen { ..left }], 8).unwrap();
+        inside(&p, &left, 8);
+    }
+    #[test]
+    fn saved_place() {
+        let at = |x, y, w, h| Place { x, y, w, h, max: false };
+        let p = keep(at(100, 80, 1400, 900), &[PRIMARY], 8).unwrap();
+        assert_eq!((p.x, p.y, p.w, p.h), (100, 80, 1400, 900));
+        let small = Screen { x: 0, y: 0, w: 1024, h: 720, k: 1.0 };
+        inside(&keep(at(-100, 40, 1360, 860), &[Screen { ..small }], 8).unwrap(), &small, 8);
+        assert!(keep(at(-1000, 80, 960, 860), &[small], 8).is_none());
+        // Çerçeve ana ekranda 11, sol ekranda 8 piksel: ikinci geçiş yeri düzeltir ve sonraki açılışta kaymaz.
+        let left = [Screen { x: -1080, y: 0, w: 1080, h: 1872, k: 1.0 }];
+        let open = |p| keep(keep(p, &left, 11).unwrap(), &left, 8).unwrap();
+        let p = open(at(-1200, 100, 1360, 2400));
+        assert_eq!((p.x, p.y, p.w, p.h), (-1088, 0, 1080, 1872));
+        assert_eq!(open(p).x, p.x);
+        let p = open(at(-1000, 60, 900, 860));
+        assert_eq!((p.x, open(p).x), (-1000, -1000));
+        // Ölçek %100'den %150'ye çıktı: eski piksel boyutu artık en küçüğün altında.
+        let p = keep(at(1700, 700, 900, 600), &[PRIMARY], 8).unwrap();
+        inside(&p, &PRIMARY, 8);
+        assert_eq!((p.w, p.h), (1350, 900));
+    }
 }

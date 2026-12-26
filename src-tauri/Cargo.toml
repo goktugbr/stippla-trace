@@ -1,6 +1,6 @@
 [package]
 name = "stippla-trace"
-version = "0.1.2"
+version = "0.1.3"
 description = "Stippla Trace: tracing-paper sketching over plans and photos"
 license = "GPL-3.0-or-later"
 edition = "2021"

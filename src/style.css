@@ -19,7 +19,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .wc:hover { background: var(--control); }
 .wc.x:hover { background: #c42b1c; color: #fff; }
 .home > .wcs { position: fixed; top: 0; right: 0; left: 224px; justify-content: flex-end; }
-.home > .wcs + .main { padding-top: 46px; }
+.home > .wcs + .main { margin-top: 40px; padding-top: 6px; }
 .home .wcs .wc { background: none; } .home .wcs .wc:hover { background: var(--control); } .home .wcs .wc.x:hover { background: #c42b1c; }
 .home .wcs svg { width: 12px; height: 12px; stroke-width: 1; }
 .home .file { position: relative; }
@@ -92,8 +92,8 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height:
 .hats { grid-template-columns: repeat(4, 74px); display: grid; gap: 6px; } .hats button { display: grid; gap: 4px; justify-items: center; padding: 6px 4px; border-radius: 9px; font-size: 11px; } .hats button:hover { background: var(--control); } .hats .sel { background: var(--selected); color: var(--link); } .hats canvas { border-radius: 6px; background: #fff; box-shadow: inset 0 0 0 1px #0002; }
 .stens { width: 456px; } .stens .cats { display: flex; gap: 6px; flex-wrap: wrap; } .cats button { padding: 4px 12px; border-radius: 99px; background: var(--surface); } .cats button:hover { background: var(--control); } .cats [aria-pressed="true"] { background: var(--text); color: var(--bg); font-weight: 600; } .stens .hats { grid-template-columns: repeat(5, 1fr); max-height: 300px; overflow: auto; } .stens .hats canvas { background: none; box-shadow: none; } .stens .hats span { text-align: center; } .muted { color: var(--muted); }
 #toasts { position: fixed; left: 50%; top: 52px; transform: translateX(-50%); display: grid; gap: 8px; z-index: 40; justify-items: center; pointer-events: none; } .toast { padding: 10px 16px; border-radius: 12px; background: var(--float); box-shadow: var(--pop); max-width: 460px; } .toast.bad { color: var(--bad); }
-dialog { border: 0; border-radius: 14px; background: var(--float); color: var(--text); box-shadow: var(--pop); padding: 24px; max-width: calc(100vw - 40px); max-height: calc(100vh - 40px); } dialog::backdrop { background: var(--backdrop); }
-dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; } dialog h2 { margin: 0; font-size: 17px; font-weight: 600; } dialog p { margin: 0; color: var(--muted); } dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; } dialog .actions .left { margin-right: auto; }
+dialog { border: 0; border-radius: 14px; background: var(--float); color: var(--text); box-shadow: var(--pop); padding: 24px 24px 0; max-width: calc(100vw - 40px); max-height: calc(100vh - 40px); } dialog::backdrop { background: var(--backdrop); }
+dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; } dialog h2 { margin: 0; font-size: 17px; font-weight: 600; } dialog p { margin: 0; color: var(--muted); } dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin: -6px -24px 0; padding: 14px 24px 24px; position: sticky; bottom: 0; z-index: 2; background: var(--float); } dialog .actions .left { margin-right: auto; }
 .btn { height: 32px; padding: 0 18px; border-radius: 99px; background: var(--control); font-weight: 600; white-space: nowrap; } .btn:hover { background: var(--control-hover); } .btn.primary { background: var(--accent); color: #fff; } .btn.primary:hover { background: var(--accent-hover); } .btn.danger { background: var(--danger); color: #fff; } .float .btn { height: 28px; padding: 0 14px; } .panel .btn { justify-self: start; }
 .tgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; } .rooms { width: 100%; border-collapse: collapse; } .rooms td, .rooms th { padding: 7px 4px; text-align: right; border-bottom: 1px solid var(--line); font-weight: 400; font-variant-numeric: tabular-nums; } .rooms th { color: var(--muted); font-size: 12px; } .rooms td:first-child, .rooms th:first-child { text-align: left; } .rooms tr:last-child td { font-weight: 600; border: 0; } .rooms input { background: none; width: 100%; height: 24px; padding: 0 4px; border-radius: 6px; } .rooms input:hover { background: var(--control); }
 .aboutd { display: grid; gap: 4px; justify-items: start; } .aboutd img { width: 64px; height: 64px; margin-bottom: 8px; }
@@ -103,4 +103,5 @@ dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 [hidden] { display: none !important; }
 .segment { margin: 0; justify-self: start; }
 .frow .segment { flex: none; }
-.lic { margin: 0; max-height: 60vh; overflow: auto; padding: 12px; border-radius: 9px; background: var(--control); font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; user-select: text; }
+.lic { margin: 0; max-height: min(60vh, calc(100vh - 210px)); overflow: auto; padding: 12px; border-radius: 9px; background: var(--control); font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; user-select: text; }
+@media (max-width: 960px) { .float.opts { gap: 5px; padding: 6px 8px; } }
